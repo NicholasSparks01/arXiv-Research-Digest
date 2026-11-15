@@ -42,6 +42,11 @@ try {
 
     Set-Location $Root
     $cmd = if ($CollectOnly) { 'collect' } else { 'run' }
+    # Windows PowerShell's transcript does not capture a native program's stderr, which is where Python logs its
+    # progress. Python writes the full log to this file instead; it is copied into this transcript when the run ends.
+    $PyLog = Join-Path $LogDir ("{0:yyyyMMdd-HHmmss}-{1}.log" -f (Get-Date), $cmd)
+    $env:ARXIV_DIGEST_LOG_FILE = $PyLog
+    Write-Host "Progress is logged live to: $PyLog"
     & $Python -m arxiv_digest $cmd
     $code = $LASTEXITCODE
     Write-Host "digest $cmd exited with code $code"
@@ -51,6 +56,12 @@ catch {
     $code = 1
 }
 finally {
+    if ($PyLog -and (Test-Path $PyLog)) {
+        Write-Host ''
+        Write-Host "===== Run log ($PyLog) ====="
+        Get-Content -Path $PyLog -Encoding UTF8 | ForEach-Object { Write-Host $_ }
+        Write-Host '===== End of run log ====='
+    }
     Stop-Transcript | Out-Null
 }
 exit $code
