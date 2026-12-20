@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import json
 import logging
+import os
 import sys
 from datetime import datetime
 from pathlib import Path
@@ -15,7 +16,10 @@ from arxiv_digest.config import PROJECT_ROOT, load_config
 def _setup_logging(cfg, verbose: bool, command: str) -> Path:
     log_dir = cfg.data_dir / "logs"
     log_dir.mkdir(parents=True, exist_ok=True)
-    log_file = log_dir / f"{datetime.now():%Y%m%d-%H%M%S}-{command}.log"
+    # The scheduler script names the file so it can point to it while the run is going and fold it into its own log
+    override = os.environ.get("ARXIV_DIGEST_LOG_FILE")
+    log_file = Path(override) if override else log_dir / f"{datetime.now():%Y%m%d-%H%M%S}-{command}.log"
+    log_file.parent.mkdir(parents=True, exist_ok=True)
     fmt = logging.Formatter("%(asctime)s %(levelname)-7s %(name)s: %(message)s", "%Y-%m-%d %H:%M:%S")
     root = logging.getLogger()
     root.setLevel(logging.DEBUG)
