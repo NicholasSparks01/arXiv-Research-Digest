@@ -3,13 +3,23 @@
   Weekly entry point used by Windows Task Scheduler.
   Ensures Ollama is serving, runs the full pipeline, and returns its exit code:
     0 = SUCCESS (or nothing to do), 1 = FAILED, 2 = PARTIAL (report kept, window NOT advanced).
+  With -OncePerDay (used by the scheduled task, which fires hourly on Sundays so a sleeping or
+  offline PC can catch up), the script exits at once if a run already finished today with
+  SUCCESS or PARTIAL. A FAILED run is retried at the next hourly trigger.
 #>
 param(
     [switch]$CollectOnly,
-    [int]$OllamaWaitSeconds = 120
+    [int]$OllamaWaitSeconds = 120,
+    [switch]$OncePerDay
 )
 
 $ErrorActionPreference = 'Stop'
+$Marker = Join-Path (Split-Path -Parent $PSScriptRoot) 'data\last-scheduled-run.txt'
+$Today = (Get-Date).ToString('yyyy-MM-dd')
+if ($OncePerDay -and (Test-Path $Marker) -and ((Get-Content $Marker -TotalCount 1) -eq $Today)) {
+    Write-Host "Already ran today ($Today); nothing to do."
+    exit 0
+}
 # Python's console output contains non-ASCII characters; without UTF-8 a cp1252 console can crash the final print.
 $env:PYTHONUTF8 = '1'
 $env:PYTHONIOENCODING = 'utf-8'
@@ -50,6 +60,9 @@ try {
     & $Python -m arxiv_digest $cmd
     $code = $LASTEXITCODE
     Write-Host "digest $cmd exited with code $code"
+    if ($OncePerDay -and -not $CollectOnly -and ($code -eq 0 -or $code -eq 2)) {
+        Set-Content -Path $Marker -Value $Today -Encoding ASCII
+    }
 }
 catch {
     Write-Error $_
